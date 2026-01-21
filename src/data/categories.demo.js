@@ -1,4 +1,4 @@
-export const categories = Array.from({ length: 10 }, (_, c) => ({
+export const categories = Array.from({ length: 14 }, (_, c) => ({
   id: `cat-${c}`,
   title: `Category ${c + 1}`,
   products: Array.from({ length: 20 }, (_, i) => ({

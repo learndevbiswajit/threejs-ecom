@@ -7,7 +7,7 @@ import { useSphereStore } from '../../store/useSphereStore'
 import { useCameraStore } from '../../store/useCameraStore'
 
 export default function SphereCatalog() {
-  const radius = 6
+  const radius = 7  
   const categoryCount = categories.length
   const groupRef = useRef()
 

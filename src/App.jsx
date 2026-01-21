@@ -30,7 +30,7 @@ export default function App() {
       <BackButton />
       <SphereRotationBar />
 
-      <Canvas style={{width:"100vw", height:"100vh"}} camera={{ position: [0, 0, 14], fov: 45 }}>
+      <Canvas style={{width:"100vw", height:"100vh"}} camera={{ position: [0, 0, 14], fov: 45, far:30, }}>
         <ambientLight intensity={0.6} />
         <directionalLight position={[5, 5, 5]} intensity={1} />
 

@@ -5,12 +5,15 @@ import { useCameraStore } from '../store/useCameraStore'
 
 const MAIN_POS = new THREE.Vector3(0, 0, 14)
 const MAIN_LOOK = new THREE.Vector3(0, 0, 0)
-const CAMERA_OFFSET = 1
 
-const CLICK_DURATION = 1.5
+const OUTSIDE_OFFSET = 1.6
+const INSIDE_OFFSET = 1.2
+
+const CLICK_DURATION = 1.1
 const BACK_DURATION = 1.0
 const SCROLL_DELAY = 160
 const PROGRESS_SMOOTH = 0.06
+const TOUCH_THRESHOLD = 30 // px
 
 export default function CameraController() {
   const { camera } = useThree()
@@ -21,6 +24,7 @@ export default function CameraController() {
     startIndex,
     startPos,
     startLook,
+    viewMode,
     enterRail,
     reset,
   } = useCameraStore()
@@ -30,7 +34,9 @@ export default function CameraController() {
   const progress = useRef(startIndex)
   const lastScroll = useRef(0)
 
-  // ---------- scroll ----------
+  const touchStartY = useRef(null)
+
+  /* ---------------- DESKTOP WHEEL ---------------- */
   useEffect(() => {
     const onWheel = e => {
       if (mode !== 'rail') return
@@ -48,14 +54,57 @@ export default function CameraController() {
       )
     }
 
-    window.addEventListener('wheel', onWheel, {
-      passive: true,
-    })
+    window.addEventListener('wheel', onWheel, { passive: true })
     return () => window.removeEventListener('wheel', onWheel)
   }, [mode, imagesInLine])
 
+  /* ---------------- MOBILE TOUCH ---------------- */
+  useEffect(() => {
+    const onTouchStart = e => {
+      if (mode !== 'rail') return
+      touchStartY.current = e.touches[0].clientY
+    }
+
+    const onTouchMove = e => {
+      if (mode !== 'rail') return
+      if (touchStartY.current === null) return
+
+      const deltaY =
+        touchStartY.current - e.touches[0].clientY
+
+      if (Math.abs(deltaY) < TOUCH_THRESHOLD) return
+
+      targetIndex.current += deltaY > 0 ? 1 : -1
+      targetIndex.current = THREE.MathUtils.clamp(
+        targetIndex.current,
+        0,
+        imagesInLine.length - 1
+      )
+
+      touchStartY.current = null
+    }
+
+    const onTouchEnd = () => {
+      touchStartY.current = null
+    }
+
+    window.addEventListener('touchstart', onTouchStart, {
+      passive: true,
+    })
+    window.addEventListener('touchmove', onTouchMove, {
+      passive: true,
+    })
+    window.addEventListener('touchend', onTouchEnd)
+
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
+    }
+  }, [mode, imagesInLine])
+
   useFrame((_, delta) => {
-    // ---------- CLICK IN ----------
+    /* ---------- CLICK TRANSITION ---------- */
     if (mode === 'transition' && imagesInLine.length) {
       clock.current += delta
       const t = Math.min(clock.current / CLICK_DURATION, 1)
@@ -66,15 +115,19 @@ export default function CameraController() {
           : 1 - Math.pow(-2 * t + 2, 3) / 2
 
       const img = imagesInLine[startIndex]
+
+      const offset =
+        viewMode === 'outside'
+          ? OUTSIDE_OFFSET
+          : INSIDE_OFFSET
+
+      const direction = viewMode === 'outside' ? 1 : -1
+
       const targetPos = img.position
         .clone()
-        .addScaledVector(img.normal, CAMERA_OFFSET)
+        .addScaledVector(img.normal, direction * offset)
 
-      camera.position.lerpVectors(
-        startPos,
-        targetPos,
-        ease
-      )
+      camera.position.lerpVectors(startPos, targetPos, ease)
       camera.lookAt(
         startLook.clone().lerp(img.position, ease)
       )
@@ -88,36 +141,37 @@ export default function CameraController() {
       return
     }
 
-    // ---------- RAIL ----------
+    /* ---------- RAIL MODE ---------- */
     if (mode === 'rail' && imagesInLine.length) {
       progress.current +=
         (targetIndex.current - progress.current) *
         PROGRESS_SMOOTH
 
       const i0 = Math.floor(progress.current)
-      const i1 = Math.min(
-        i0 + 1,
-        imagesInLine.length - 1
-      )
+      const i1 = Math.min(i0 + 1, imagesInLine.length - 1)
       const t = progress.current - i0
 
       const a = imagesInLine[i0]
       const b = imagesInLine[i1]
 
       const pos = a.position.clone().lerp(b.position, t)
-      const normal = a.normal
-        .clone()
-        .lerp(b.normal, t)
-        .normalize()
+      const normal = a.normal.clone().lerp(b.normal, t).normalize()
+
+      const offset =
+        viewMode === 'outside'
+          ? OUTSIDE_OFFSET
+          : INSIDE_OFFSET
+
+      const direction = viewMode === 'outside' ? 1 : -1
 
       camera.position.copy(
-        pos.clone().addScaledVector(normal, CAMERA_OFFSET)
+        pos.clone().addScaledVector(normal, direction * offset)
       )
       camera.lookAt(pos)
       return
     }
 
-    // ---------- BACK ----------
+    /* ---------- BACK ---------- */
     if (mode === 'back') {
       clock.current += delta
       const t = Math.min(clock.current / BACK_DURATION, 1)
@@ -127,14 +181,8 @@ export default function CameraController() {
           ? 4 * t * t * t
           : 1 - Math.pow(-2 * t + 2, 3) / 2
 
-      camera.position.lerpVectors(
-        startPos,
-        MAIN_POS,
-        ease
-      )
-      camera.lookAt(
-        MAIN_LOOK.clone().lerp(MAIN_LOOK, ease)
-      )
+      camera.position.lerpVectors(startPos, MAIN_POS, ease)
+      camera.lookAt(MAIN_LOOK)
 
       if (t === 1) {
         clock.current = 0
@@ -143,7 +191,7 @@ export default function CameraController() {
       return
     }
 
-    // ---------- IDLE ----------
+    /* ---------- IDLE ---------- */
     camera.position.lerp(MAIN_POS, 0.1)
     camera.lookAt(MAIN_LOOK)
   })
